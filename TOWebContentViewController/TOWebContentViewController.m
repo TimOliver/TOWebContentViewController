@@ -159,10 +159,8 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
         // Load the HTML from disk, and then pass it to the web view
         @autoreleasepool {
             NSString *fileData = self.htmlString;
-            if (self.URL) {
-                fileData = [NSString stringWithContentsOfURL:self.URL
-                                                    encoding:NSUTF8StringEncoding error:nil];
-            }
+            if (self.URL) { fileData = [self HTMLStringFromFileURL:self.URL]; }
+            fileData = fileData ?: @"";
 
             [self setBackgroundColorForHTMLString:fileData];
             [self injectTagTemplateValuesIntoHTMLString:fileData
@@ -194,6 +192,16 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
 }
 
 #pragma mark - Content Management -
+
+- (nullable NSString *)HTMLStringFromFileURL:(NSURL *)fileURL
+{
+    NSString *html = [NSString stringWithContentsOfURL:fileURL encoding:NSUTF8StringEncoding error:nil];
+    if (html) { return html; }
+
+    // If the file wasn't UTF-8, let Foundation try to detect the encoding (eg, UTF-16 with a byte order mark)
+    NSStringEncoding encoding = NSUTF8StringEncoding;
+    return [NSString stringWithContentsOfURL:fileURL usedEncoding:&encoding error:nil];
+}
 
 - (NSString *)HTMLStringWithTemplateTagsForHTMLString:(NSString *)htmlString
 {
@@ -315,26 +323,8 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
     // Don't set the color if the controller has a color explicitly set
     if (self.defaultBackgroundColor) { return; }
 
-    // Try and locate the attribute in the HTML string
-    NSString *colorAttribute = @"data-bgcolor";
-    NSRange startRange = [html rangeOfString:colorAttribute options:NSCaseInsensitiveSearch];
-    if (startRange.location == NSNotFound) { return; }
-
-    // Assuming the format is data-bgcolor="#ffffff", extract the hex data
-    startRange.location += startRange.length + 3; // skip the `="#` portion
-    char hexArray[6];
-    memset(hexArray, 0, 6);
-
-    for (NSInteger i = 0; i < 6; i++) {
-        char character = [html characterAtIndex:i+startRange.location];
-        if (character == '"') { break; }
-        hexArray[i] = character;
-    }
-
-    // Convert the string to a UIColor
-    NSString *hexString = [NSString stringWithCString:(const char *)hexArray
-                                             encoding:NSUTF8StringEncoding];
-    UIColor *color = [self colorForHexString:hexString];
+    // Try and locate a valid color attribute in the HTML string
+    UIColor *color = [self backgroundColorFromHTMLString:html];
     if (!color) { return; }
 
     // Update the views with the new color
@@ -345,14 +335,29 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
     [self updateActivityIndicatorForBackgroundColor];
 }
 
-- (UIColor *)colorForHexString:(NSString *)hexString
+- (nullable UIColor *)backgroundColorFromHTMLString:(NSString *)html
 {
-    unsigned rgbValue = 0;
-    NSScanner *scanner = [NSScanner scannerWithString:hexString];
-    [scanner scanHexInt:&rgbValue];
-    return [UIColor colorWithRed:((rgbValue & 0xFF0000) >> 16)/255.0
-                           green:((rgbValue & 0xFF00) >> 8)/255.0
-                            blue:(rgbValue & 0xFF)/255.0
+    if (html.length == 0) { return nil; }
+
+    // Match the format data-bgcolor="#ffffff", capturing the 6 hex digits
+    static NSRegularExpression *regex = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        regex = [NSRegularExpression regularExpressionWithPattern:@"data-bgcolor\\s*=\\s*[\"']?#([0-9a-f]{6})(?![0-9a-z])"
+                                                          options:NSRegularExpressionCaseInsensitive
+                                                            error:nil];
+    });
+
+    NSTextCheckingResult *match = [regex firstMatchInString:html options:0 range:NSMakeRange(0, html.length)];
+    if (match == nil) { return nil; }
+
+    // Convert the hex string to a UIColor
+    NSString *hexString = [html substringWithRange:[match rangeAtIndex:1]];
+    unsigned long long rgbValue = 0;
+    [[NSScanner scannerWithString:hexString] scanHexLongLong:&rgbValue];
+    return [UIColor colorWithRed:((rgbValue & 0xFF0000) >> 16) / 255.0
+                           green:((rgbValue & 0xFF00) >> 8) / 255.0
+                            blue:(rgbValue & 0xFF) / 255.0
                            alpha:1.0];
 }
 

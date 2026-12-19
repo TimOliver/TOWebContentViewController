@@ -175,4 +175,70 @@
     [self waitForExpectations:@[expectation] timeout:2.0];
 }
 
+#pragma mark - Background Color Parsing
+
+- (void)testBackgroundColorIsParsedExactly
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    [vc loadViewIfNeeded];
+    [vc setBackgroundColorForHTMLString:@"<body data-bgcolor=\"#ff8000\">"];
+    CGFloat r, g, b, a;
+    XCTAssertTrue([vc.view.backgroundColor getRed:&r green:&g blue:&b alpha:&a]);
+    XCTAssertEqualWithAccuracy(r, 1.0, 0.001);
+    XCTAssertEqualWithAccuracy(g, 128.0 / 255.0, 0.001);
+    XCTAssertEqualWithAccuracy(b, 0.0, 0.001);
+}
+
+- (void)testBackgroundColorAttributeNearEndOfStringDoesNotThrow
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    [vc loadViewIfNeeded];
+    XCTAssertNoThrow([vc setBackgroundColorForHTMLString:@"<p>data-bgcolor</p>"]);
+    XCTAssertEqualObjects(vc.view.backgroundColor, [UIColor whiteColor]);
+}
+
+- (void)testInvalidBackgroundColorIsIgnored
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    [vc loadViewIfNeeded];
+    [vc setBackgroundColorForHTMLString:@"<body data-bgcolor=\"red\"></body>"];
+    XCTAssertEqualObjects(vc.view.backgroundColor, [UIColor whiteColor]);
+}
+
+#pragma mark - Loading Local Files
+
+- (NSURL *)temporaryFileWithHTML:(NSString *)html encoding:(NSStringEncoding)encoding
+{
+    NSURL *folder = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    NSURL *fileURL = [folder URLByAppendingPathComponent:@"index.html"];
+    XCTAssertTrue([html writeToURL:fileURL atomically:YES encoding:encoding error:nil]);
+    return fileURL;
+}
+
+- (void)testMissingFileKeepsDefaultBackground
+{
+    NSURL *folder = [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
+    NSURL *fileURL = [folder URLByAppendingPathComponent:@"does-not-exist.html"];
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithFileURL:fileURL baseURL:folder];
+    [vc loadViewIfNeeded];
+    [vc beginAppearanceTransition:YES animated:NO];
+    [vc endAppearanceTransition];
+    XCTAssertEqualObjects(vc.view.backgroundColor, [UIColor whiteColor]);
+}
+
+- (void)testUTF16FileIsRead
+{
+    NSURL *fileURL = [self temporaryFileWithHTML:@"<body data-bgcolor=\"#ff0000\"></body>" encoding:NSUTF16StringEncoding];
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithFileURL:fileURL
+                                                                                 baseURL:fileURL.URLByDeletingLastPathComponent];
+    [vc loadViewIfNeeded];
+    [vc beginAppearanceTransition:YES animated:NO];
+    [vc endAppearanceTransition];
+    CGFloat r = 0, g = 1, b = 1, a;
+    [vc.view.backgroundColor getRed:&r green:&g blue:&b alpha:&a];
+    XCTAssertEqualWithAccuracy(r, 1.0, 0.001);
+    XCTAssertEqualWithAccuracy(g, 0.0, 0.001);
+}
+
 @end
