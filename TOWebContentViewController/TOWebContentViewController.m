@@ -117,12 +117,12 @@ NSInteger const kTOWebContentMaximumTagLength = 36;
     }
 
     // Set up the activity indicator
-    UIActivityIndicatorViewStyle style = UIActivityIndicatorViewStyleWhiteLarge;
-    self.activityIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:style];
+    self.activityIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
     self.activityIndicator.autoresizingMask = UIViewAutoresizingFlexibleTopMargin
-                                                | UIViewAutoresizingFlexibleLeftMargin |
-    UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
-    self.activityIndicator.center = self.view.center;
+                                                | UIViewAutoresizingFlexibleLeftMargin
+                                                | UIViewAutoresizingFlexibleRightMargin
+                                                | UIViewAutoresizingFlexibleBottomMargin;
+    self.activityIndicator.center = (CGPoint){CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds)};
     self.activityIndicator.hidesWhenStopped = YES;
 
     // Set up the background view which will be overlaid on top of the web view
@@ -301,8 +301,8 @@ NSInteger const kTOWebContentMaximumTagLength = 36;
         [backgroundColor getWhite:&colorBrightness alpha:NULL];
     }
 
-    // If the brightness is less than half, keep the indicator white, else make it gray
-    self.activityIndicator.color = (colorBrightness < 0.5f) ? nil : [UIColor grayColor];
+    // If the brightness is less than half, make the indicator white, else make it gray
+    self.activityIndicator.color = (colorBrightness < 0.5f) ? [UIColor whiteColor] : [UIColor grayColor];
 }
 
 - (void)setBackgroundColorForHTMLString:(NSString *)html
@@ -480,16 +480,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
         UIAlertAction *appLinkAction = [UIAlertAction actionWithTitle:openInTitle
                                                                 style:UIAlertActionStyleDefault
                                                               handler:^(UIAlertAction *action) {
-            NSURL *URL = [NSURL URLWithString:actionURLString];
-            if (@available(iOS 10.0, *)) {
-                [UIApplication.sharedApplication openURL:URL options:@{} completionHandler:nil];
-            }
-            else {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-                [UIApplication.sharedApplication openURL:URL];
-#pragma clang diagnostic pop
-            }
+            [UIApplication.sharedApplication openURL:actionURL options:@{} completionHandler:nil];
         }];
         [actions addObject:appLinkAction];
     }
