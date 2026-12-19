@@ -297,27 +297,25 @@ static void *TOWebContentViewControllerTitleContext = &TOWebContentViewControlle
 
 - (void)updateActivityIndicatorForBackgroundColor
 {
-    UIColor *backgroundColor = self.view.backgroundColor;
+    // Resolve the color on demand, so dynamic background colors (eg, for dark mode) are always matched
+    UIColor *backgroundColor = self.view.backgroundColor ?: [UIColor whiteColor];
+    self.activityIndicator.color = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traitCollection) {
+        UIColor *resolvedColor = [backgroundColor resolvedColorWithTraitCollection:traitCollection];
 
-    // Work out the brightness of the background color
-    // https://stackoverflow.com/questions/2509443/check-if-uicolor-is-dark-or-bright
-    CGFloat colorBrightness = 0.0f;
+        // Work out the brightness of the background color
+        // https://stackoverflow.com/questions/2509443/check-if-uicolor-is-dark-or-bright
+        CGFloat colorBrightness = 0.0f;
+        CGFloat red = 0.0f, green = 0.0f, blue = 0.0f;
+        if ([resolvedColor getRed:&red green:&green blue:&blue alpha:NULL]) {
+            colorBrightness = ((red * 299.0f) + (green * 587.0f) + (blue * 114.0f)) / 1000.0f;
+        }
+        else {
+            [resolvedColor getWhite:&colorBrightness alpha:NULL];
+        }
 
-    CGColorSpaceRef colorSpace = CGColorGetColorSpace(backgroundColor.CGColor);
-    CGColorSpaceModel colorSpaceModel = CGColorSpaceGetModel(colorSpace);
-    if(colorSpaceModel == kCGColorSpaceModelRGB){
-        const CGFloat *componentColors = CGColorGetComponents(backgroundColor.CGColor);
-        colorBrightness = (componentColors[0] * 299);
-        colorBrightness += (componentColors[1] * 587);
-        colorBrightness += (componentColors[2] * 114);
-        colorBrightness /= 1000.0f;
-    }
-    else {
-        [backgroundColor getWhite:&colorBrightness alpha:NULL];
-    }
-
-    // If the brightness is less than half, make the indicator white, else make it gray
-    self.activityIndicator.color = (colorBrightness < 0.5f) ? [UIColor whiteColor] : [UIColor grayColor];
+        // If the brightness is less than half, make the indicator white, else make it gray
+        return (colorBrightness < 0.5f) ? [UIColor whiteColor] : [UIColor grayColor];
+    }];
 }
 
 - (void)setBackgroundColorForHTMLString:(NSString *)html
@@ -646,8 +644,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     _defaultBackgroundColor = defaultBackgroundColor;
 
     if (self.viewLoaded) {
-        self.view.backgroundColor = _defaultBackgroundColor;
-        self.loadingBackgroundView.backgroundColor = _defaultBackgroundColor;
+        UIColor *backgroundColor = _defaultBackgroundColor ?: [UIColor whiteColor];
+        self.view.backgroundColor = backgroundColor;
+        self.loadingBackgroundView.backgroundColor = backgroundColor;
         [self updateActivityIndicatorForBackgroundColor];
     }
 }

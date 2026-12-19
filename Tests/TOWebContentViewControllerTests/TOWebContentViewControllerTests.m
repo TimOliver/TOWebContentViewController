@@ -415,4 +415,52 @@
     XCTAssertEqual(vc.openedURLs.count, 0);
 }
 
+#pragma mark - Dark Mode
+
+- (UIColor *)resolvedIndicatorColorForController:(TOWebContentViewController *)vc
+{
+    return [vc.activityIndicator.color resolvedColorWithTraitCollection:vc.activityIndicator.traitCollection];
+}
+
+- (void)testActivityIndicatorMatchesDynamicBackgroundInDarkMode
+{
+    if (@available(iOS 17.0, *)) {
+        TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithURL:[NSURL URLWithString:@"https://tim.dev"]];
+        [vc loadViewIfNeeded];
+        vc.view.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
+        [vc.view updateTraitsIfNeeded];
+        [vc.activityIndicator updateTraitsIfNeeded];
+
+        vc.defaultBackgroundColor = [UIColor systemBackgroundColor];
+        XCTAssertGreaterThan([self whiteValueOfColor:[self resolvedIndicatorColorForController:vc]], 0.9);
+    }
+}
+
+- (void)testActivityIndicatorUpdatesWhenAppearanceChanges
+{
+    if (@available(iOS 17.0, *)) {
+        TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithURL:[NSURL URLWithString:@"https://tim.dev"]];
+        [vc loadViewIfNeeded];
+        vc.view.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleLight;
+        [vc.view updateTraitsIfNeeded];
+        vc.defaultBackgroundColor = [UIColor systemBackgroundColor];
+        XCTAssertLessThan([self whiteValueOfColor:[self resolvedIndicatorColorForController:vc]], 0.9);
+
+        vc.view.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
+        [vc.view updateTraitsIfNeeded];
+        [vc.activityIndicator updateTraitsIfNeeded];
+        XCTAssertGreaterThan([self whiteValueOfColor:[self resolvedIndicatorColorForController:vc]], 0.9);
+    }
+}
+
+- (void)testClearingDefaultBackgroundColorRestoresWhite
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    [vc loadViewIfNeeded];
+    vc.defaultBackgroundColor = [UIColor redColor];
+    vc.defaultBackgroundColor = nil;
+    XCTAssertEqualObjects(vc.view.backgroundColor, [UIColor whiteColor]);
+    XCTAssertEqualObjects(vc.loadingBackgroundView.backgroundColor, [UIColor whiteColor]);
+}
+
 @end
