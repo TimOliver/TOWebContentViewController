@@ -6,6 +6,7 @@
 
 #import <XCTest/XCTest.h>
 #import <WebKit/WebKit.h>
+#import <objc/runtime.h>
 @import TOWebContentViewController;
 
 // Expose some internals so they can be verified without rendering a page.
@@ -461,6 +462,26 @@
     vc.defaultBackgroundColor = nil;
     XCTAssertEqualObjects(vc.view.backgroundColor, [UIColor whiteColor]);
     XCTAssertEqualObjects(vc.loadingBackgroundView.backgroundColor, [UIColor whiteColor]);
+}
+
+#pragma mark - Current Year
+
+- (void)testCurrentYearUsesGregorianCalendar
+{
+    // Pretend the device is set to the Japanese calendar, where it is currently a year like "8"
+    NSLocale *japaneseLocale = [NSLocale localeWithLocaleIdentifier:@"ja_JP@calendar=japanese"];
+    Method method = class_getClassMethod([NSLocale class], @selector(currentLocale));
+    IMP originalImplementation = method_setImplementation(method, imp_implementationWithBlock(^NSLocale *(id _self) {
+        return japaneseLocale;
+    }));
+
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    NSString *year = [vc HTMLStringWithTemplateTagsForHTMLString:@"{{AppCurrentYear}}"];
+    method_setImplementation(method, originalImplementation);
+
+    NSCalendar *gregorian = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    NSString *expected = [NSString stringWithFormat:@"%ld", (long)[gregorian component:NSCalendarUnitYear fromDate:[NSDate date]]];
+    XCTAssertEqualObjects(year, expected);
 }
 
 @end

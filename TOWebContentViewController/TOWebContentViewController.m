@@ -125,8 +125,9 @@ static void *TOWebContentViewControllerTitleContext = &TOWebContentViewControlle
 
 - (void)createTemplateDictionary
 {
-    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
-    formatter.dateFormat = @"yyyy";
+    // Always use the Gregorian year, since other calendars (eg, Japanese) don't suit copyright notices
+    NSCalendar *gregorianCalendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    NSInteger currentYear = [gregorianCalendar component:NSCalendarUnitYear fromDate:[NSDate date]];
 
     // Load the default template tags
     self.defaultTemplateTags = [NSMutableDictionary dictionary];
@@ -134,7 +135,7 @@ static void *TOWebContentViewControllerTitleContext = &TOWebContentViewControlle
     self.defaultTemplateTags[@"AppName"] = mainBundleDictionary[(NSString *)kCFBundleNameKey];
     self.defaultTemplateTags[@"AppVersion"] = mainBundleDictionary[@"CFBundleShortVersionString"];
     self.defaultTemplateTags[@"AppBuildNumber"] = mainBundleDictionary[(NSString *)kCFBundleVersionKey];
-    self.defaultTemplateTags[@"AppCurrentYear"] = [formatter stringFromDate:[NSDate date]];
+    self.defaultTemplateTags[@"AppCurrentYear"] = [NSString stringWithFormat:@"%ld", (long)currentYear];
 }
 
 - (void)viewWillAppear:(BOOL)animated
