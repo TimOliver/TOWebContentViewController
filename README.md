@@ -115,4 +115,4 @@ If you would like the background to follow the system appearance instead, set `d
 iOS Device mockups used in the screenshot created by [Pixeden](http://www.pixeden.com).
 
 ## License
-TOWebContentViewController is licensed under the MIT License, please see the [LICENSE](LICENSE) file. ![analytics](https://ga-beacon.appspot.com/UA-5643664-16/TOWebContentViewController/README.md?pixel)
+TOWebContentViewController is licensed under the MIT License, please see the [LICENSE](LICENSE) file.
