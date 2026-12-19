@@ -284,4 +284,18 @@
     XCTAssertTrue(webView.observationInfo == NULL);
 }
 
+#pragma mark - Web View Availability
+
+- (void)testWebViewIsAvailableBeforeViewLoads
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    WKWebView *webView = vc.webView;
+    XCTAssertNotNil(webView);
+    XCTAssertFalse(vc.isViewLoaded);
+    [vc loadViewIfNeeded];
+    XCTAssertEqual(vc.webView, webView);
+    XCTAssertEqual(webView.superview, vc.view);
+    XCTAssertTrue(CGRectEqualToRect(webView.frame, vc.view.bounds));
+}
+
 @end

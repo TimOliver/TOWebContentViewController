@@ -24,6 +24,11 @@ let package = Package(
             name: "TOWebContentViewControllerTests",
             dependencies: ["TOWebContentViewController"],
             path: "Tests/TOWebContentViewControllerTests"
+        ),
+        .testTarget(
+            name: "TOWebContentViewControllerSwiftTests",
+            dependencies: ["TOWebContentViewController"],
+            path: "Tests/TOWebContentViewControllerSwiftTests"
         )
     ]
 )

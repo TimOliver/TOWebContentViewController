@@ -101,22 +101,9 @@ static void *TOWebContentViewControllerTitleContext = &TOWebContentViewControlle
     // If set, copy the default background color to the view background
     self.view.backgroundColor = self.defaultBackgroundColor ?: [UIColor whiteColor];
     
-    // Set up the webview
-    self.webView = [[WKWebView alloc] initWithFrame:self.view.bounds];
-    self.webView.autoresizingMask = UIViewAutoresizingFlexibleWidth
-                                    | UIViewAutoresizingFlexibleHeight;
-    self.webView.navigationDelegate = self;
-    self.webView.opaque = NO;
-    self.webView.backgroundColor = [UIColor clearColor];
+    // Add the web view (which may have already been created if it was accessed before the view loaded)
+    self.webView.frame = self.view.bounds;
     [self.view addSubview:self.webView];
-
-    UITapGestureRecognizer *tapRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self
-                                                                                    action:@selector(tapRecognized:)];
-    tapRecognizer.delegate = self;
-    [self.webView.scrollView addGestureRecognizer:tapRecognizer];
-
-    // Add the observer for the title if it was set before we were presented
-    if (self.setsTitleFromContent) { [self addTitleObserver]; }
 
     // Set up the activity indicator
     self.activityIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
@@ -593,6 +580,28 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 #pragma mark - Accessors -
+- (WKWebView *)webView
+{
+    if (_webView) { return _webView; }
+
+    // Create the web view on demand, so it can be configured before the view has loaded
+    _webView = [[WKWebView alloc] initWithFrame:CGRectZero];
+    _webView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _webView.navigationDelegate = self;
+    _webView.opaque = NO;
+    _webView.backgroundColor = [UIColor clearColor];
+
+    UITapGestureRecognizer *tapRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                                    action:@selector(tapRecognized:)];
+    tapRecognizer.delegate = self;
+    [_webView.scrollView addGestureRecognizer:tapRecognizer];
+
+    // Add the observer for the title if it was enabled before the web view was created
+    if (_setsTitleFromContent) { [self addTitleObserver]; }
+
+    return _webView;
+}
+
 - (void)setDefaultBackgroundColor:(UIColor *)defaultBackgroundColor
 {
     if (defaultBackgroundColor == _defaultBackgroundColor) { return; }

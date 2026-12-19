@@ -21,8 +21,8 @@
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
 
-@class WKWebView;
 @class TOWebContentViewController;
 
 NS_ASSUME_NONNULL_BEGIN
@@ -75,14 +75,14 @@ NS_SWIFT_NAME(WebContentViewController)
 /** A delegate object that can respond to user-triggered actions in the web content view controller */
 @property (nonatomic, weak, nullable) id<TOWebContentViewControllerDelegate> delegate;
 
-/** The WKWebView used to display the HTML content*/
+/** The WKWebView used to display the HTML content. It is created on first access, so it can be configured before the view loads. */
 @property (nonatomic, strong, readonly) WKWebView *webView;
 
-/** The URL of the content currently being displayed. Can be a file URL, or an online one. */
-@property (nonatomic, strong, readonly) NSURL *URL;
+/** The URL of the content currently being displayed. Can be a file URL, or an online one. This is nil when displaying an HTML string. */
+@property (nonatomic, strong, readonly, nullable) NSURL *URL;
 
-/** For local URLs, this is the folder that is used for relative file path references in the HTML code. */
-@property (nonatomic, strong, readonly) NSURL *baseURL;
+/** For local URLs, this is the folder that is used for relative file path references in the HTML code. This is nil for online content. */
+@property (nonatomic, strong, readonly, nullable) NSURL *baseURL;
 
 /** Before any web content is displayed, this is the default background color of the view controller */
 @property (nonatomic, strong, nullable) UIColor *defaultBackgroundColor;
