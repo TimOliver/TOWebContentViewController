@@ -241,4 +241,47 @@
     XCTAssertEqualWithAccuracy(g, 0.0, 0.001);
 }
 
+#pragma mark - Title Observation
+
+- (void)testSettingTitleFromContentAfterViewLoads
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    [vc loadViewIfNeeded];
+    vc.setsTitleFromContent = YES;
+    vc.title = @"Before";
+
+    [vc.webView willChangeValueForKey:@"title"];
+    [vc.webView didChangeValueForKey:@"title"];
+    XCTAssertEqualObjects(vc.title, vc.webView.title);
+}
+
+- (void)testDisablingTitleFromContentStopsUpdates
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    vc.setsTitleFromContent = YES;
+    [vc loadViewIfNeeded];
+    vc.setsTitleFromContent = NO;
+    vc.title = @"Kept";
+
+    [vc.webView willChangeValueForKey:@"title"];
+    [vc.webView didChangeValueForKey:@"title"];
+    XCTAssertEqualObjects(vc.title, @"Kept");
+}
+
+- (void)testTitleObserverIsRemovedOnDealloc
+{
+    WKWebView *webView = nil;
+    __weak TOWebContentViewController *weakController = nil;
+    @autoreleasepool {
+        TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+        vc.setsTitleFromContent = YES;
+        [vc loadViewIfNeeded];
+        webView = vc.webView;
+        weakController = vc;
+        XCTAssertTrue(webView.observationInfo != NULL);
+    }
+    XCTAssertNil(weakController);
+    XCTAssertTrue(webView.observationInfo == NULL);
+}
+
 @end

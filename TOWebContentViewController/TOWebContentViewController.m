@@ -28,6 +28,7 @@
 static NSString * const kTOWebContentTemplateOpenTag = @"{{";
 static NSString * const kTOWebContentTemplateCloseTag = @"}}";
 static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the braces
+static void *TOWebContentViewControllerTitleContext = &TOWebContentViewControllerTitleContext;
 
 @interface TOWebContentViewController () <WKNavigationDelegate,
                                             UIGestureRecognizerDelegate,
@@ -88,6 +89,11 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
     return self;
 }
 
+- (void)dealloc
+{
+    if (_setsTitleFromContent) { [self removeTitleObserver]; }
+}
+
 #pragma mark - View Creation -
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -110,11 +116,7 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
     [self.webView.scrollView addGestureRecognizer:tapRecognizer];
 
     // Add the observer for the title if it was set before we were presented
-    if (self.setsTitleFromContent) {
-        [self.webView addObserver:self forKeyPath:@"title"
-                          options:NSKeyValueObservingOptionNew
-                          context:nil];
-    }
+    if (self.setsTitleFromContent) { [self addTitleObserver]; }
 
     // Set up the activity indicator
     self.activityIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
@@ -285,12 +287,25 @@ static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the bra
                         change:(NSDictionary<NSKeyValueChangeKey,id> *)change
                        context:(void *)context
 {
-    if (object != self.webView) { return; }
+    if (context != TOWebContentViewControllerTitleContext) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
 
     // Update view controller title if we received a change alert
-    if ([keyPath isEqualToString:@"title"]) {
-        self.title = self.webView.title;
-    }
+    self.title = self.webView.title;
+}
+
+- (void)addTitleObserver
+{
+    [_webView addObserver:self forKeyPath:@"title"
+                  options:NSKeyValueObservingOptionNew
+                  context:TOWebContentViewControllerTitleContext];
+}
+
+- (void)removeTitleObserver
+{
+    [_webView removeObserver:self forKeyPath:@"title" context:TOWebContentViewControllerTitleContext];
 }
 
 - (void)updateActivityIndicatorForBackgroundColor
@@ -590,21 +605,17 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
 }
 
-- (void)setSetsAllowTitleFromContent:(BOOL)setsTitleFromContent
+- (void)setSetsTitleFromContent:(BOOL)setsTitleFromContent
 {
     if (setsTitleFromContent == _setsTitleFromContent) { return; }
 
     // If it was already enabled, remove it before we change the value
-    if (_setsTitleFromContent && self.webView) {
-        [self.webView removeObserver:self forKeyPath:@"title"];
-    }
+    if (_setsTitleFromContent) { [self removeTitleObserver]; }
 
     _setsTitleFromContent = setsTitleFromContent;
 
     // If the new value is to add it, do so
-    if (_setsTitleFromContent && self.webView) {
-        [self.webView addObserver:self forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:nil];
-    }
+    if (_setsTitleFromContent) { [self addTitleObserver]; }
 }
 
 + (NSBundle *)resourceBundle
