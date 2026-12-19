@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `URL` and `baseURL` are now nullable, since they are nil for HTML strings and online content respectively.
 - `{{AppCurrentYear}}` is now always the Gregorian year.
 - Replaced deprecated APIs (`UIActivityIndicatorViewStyleWhiteLarge`, the pre-iOS 10 `openURL:` fallback).
+- Social media links now open the Twitter, Facebook or Instagram app through its universal link, falling back to the web page, so apps no longer need to list `LSApplicationQueriesSchemes`.
+
+### Removed
+- The "Open in Tweetbot" option, since Tweetbot has been discontinued.
 
 ### Fixed
 - A crash when the HTML contained a `{{` without a matching `}}` (eg, in an inline script).

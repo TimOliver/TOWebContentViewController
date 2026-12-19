@@ -16,6 +16,9 @@
 + (NSBundle *)resourceBundle;
 - (NSString *)HTMLStringWithTemplateTagsForHTMLString:(NSString *)htmlString;
 - (void)setBackgroundColorForHTMLString:(NSString *)html;
+- (nullable NSURL *)socialMediaProfileURLForURL:(NSURL *)URL appName:(NSString **)appName;
+- (void)presentActionViewControllerWithTitle:(NSString *)title actions:(NSArray<UIAlertAction *> *)actions;
+- (void)openUniversalLinkURL:(NSURL *)URL;
 @end
 
 // Navigation actions and web views can't be configured directly, so fake the parts the controller reads.
@@ -56,9 +59,16 @@
 // Records URLs handed off to other apps, since there is no UIApplication in a package test bundle.
 @interface TOTestWebContentViewController : TOWebContentViewController
 @property (nonatomic, strong) NSMutableArray<NSURL *> *openedURLs;
+@property (nonatomic, copy) NSString *sheetTitle;
+@property (nonatomic, copy) NSArray<UIAlertAction *> *sheetActions;
 @end
 
 @implementation TOTestWebContentViewController
+- (void)presentActionViewControllerWithTitle:(NSString *)title actions:(NSArray<UIAlertAction *> *)actions
+{
+    self.sheetTitle = title;
+    self.sheetActions = actions;
+}
 - (void)openExternalURL:(NSURL *)URL
 {
     if (!self.openedURLs) { self.openedURLs = [NSMutableArray array]; }
@@ -413,6 +423,42 @@
 {
     TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
     [self policyForURL:[NSURL URLWithString:@"license://"] inPage:[NSURL URLWithString:@"about:blank"] controller:vc];
+    XCTAssertEqual(vc.openedURLs.count, 0);
+}
+
+#pragma mark - Social Media Links
+
+- (void)testSocialMediaLinksMapToProfilePages
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    NSDictionary *expected = @{ @"twitter://TimOliverAU": @[@"https://twitter.com/TimOliverAU", @"Twitter"],
+                                @"facebook://702871653072914": @[@"https://facebook.com/702871653072914", @"Facebook"],
+                                @"instagram://iComicsApp": @[@"https://instagram.com/iComicsApp", @"Instagram"] };
+    for (NSString *link in expected) {
+        NSString *appName = nil;
+        NSURL *profileURL = [vc socialMediaProfileURLForURL:[NSURL URLWithString:link] appName:&appName];
+        XCTAssertEqualObjects(profileURL.absoluteString, expected[link][0]);
+        XCTAssertEqualObjects(appName, expected[link][1]);
+    }
+}
+
+- (void)testUnsupportedSocialMediaLinksAreIgnored
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    XCTAssertNil([vc socialMediaProfileURLForURL:[NSURL URLWithString:@"twitter://"] appName:NULL]);
+    XCTAssertNil([vc socialMediaProfileURLForURL:[NSURL URLWithString:@"tweetbot://TimOliverAU"] appName:NULL]);
+}
+
+- (void)testSocialMediaLinkShowsSheetForProfile
+{
+    TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    NSURL *link = [NSURL URLWithString:@"twitter://TimOliverAU"];
+    XCTAssertEqual([self policyForURL:link inPage:[NSURL URLWithString:@"about:blank"] controller:vc], WKNavigationActionPolicyCancel);
+
+    XCTAssertEqualObjects(vc.sheetTitle, @"https://twitter.com/TimOliverAU");
+    NSArray *titles = [vc.sheetActions valueForKey:@"title"];
+    XCTAssertEqual(titles.count, 3); // Open in Twitter, Show Web Page, Copy Link
+    XCTAssertTrue([titles.firstObject containsString:@"Twitter"]);
     XCTAssertEqual(vc.openedURLs.count, 0);
 }
 

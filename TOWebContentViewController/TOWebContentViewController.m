@@ -467,25 +467,45 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
     else if ([@[@"mailto", @"tel", @"sms"] containsObject:scheme]) {
         [self openExternalURL:URL];
     }
-    else if ([scheme isEqualToString:@"twitter"]) {
-        NSDictionary *twitterSchemes = @{ @"Tweetbot": @"tweetbot:///user_profile/%@",
-                                          @"Twitter": @"twitter://user?screen_name=%@" };
-        [self presentSocialMediaAccountSheetWithHost:@"twitter.com"
-                                          userHandle:URL.host
-                                          appSchemes:twitterSchemes];
+    // Show a sheet for social media profile links (eg twitter://TimOliverAU)
+    else {
+        NSString *appName = nil;
+        NSURL *profileURL = [self socialMediaProfileURLForURL:URL appName:&appName];
+        if (profileURL) {
+            [self presentSocialMediaAccountSheetWithAppName:appName profileURL:profileURL];
+        }
     }
-    else if ([scheme isEqualToString:@"facebook"]) {
-        NSDictionary *facebookScheme = @{ @"Facebook": @"fb://profile/%@" };
-        [self presentSocialMediaAccountSheetWithHost:@"facebook.com"
-                                          userHandle:URL.host
-                                          appSchemes:facebookScheme];
-    }
-    else if ([scheme isEqualToString:@"instagram"]) {
-        NSDictionary *instagramScheme = @{ @"Instagram": @"instagram://user?username=%@" };
-        [self presentSocialMediaAccountSheetWithHost:@"instagram.com"
-                                          userHandle:URL.host
-                                          appSchemes:instagramScheme];
-    }
+}
+
+- (nullable NSURL *)socialMediaProfileURLForURL:(NSURL *)URL appName:(NSString **)appName
+{
+    // Each social media scheme maps to the app's name and the website hosting its profiles.
+    // The apps claim these domains as universal links, so the web address opens the app when it's installed.
+    NSDictionary<NSString *, NSArray<NSString *> *> *services = @{ @"twitter": @[@"Twitter", @"twitter.com"],
+                                                                    @"facebook": @[@"Facebook", @"facebook.com"],
+                                                                    @"instagram": @[@"Instagram", @"instagram.com"] };
+    NSArray<NSString *> *service = services[URL.scheme.lowercaseString];
+    NSString *handle = URL.host;
+    if (service == nil || handle.length == 0) { return nil; }
+
+    NSURLComponents *components = [[NSURLComponents alloc] init];
+    components.scheme = @"https";
+    components.host = service[1];
+    components.path = [@"/" stringByAppendingString:handle];
+
+    if (appName) { *appName = service[0]; }
+    return components.URL;
+}
+
+- (void)openUniversalLinkURL:(NSURL *)URL
+{
+    // Open the URL in the app that claims it, or show the page in-app if that app isn't installed
+    __weak typeof(self) weakSelf = self;
+    [UIApplication.sharedApplication openURL:URL
+                                     options:@{UIApplicationOpenURLOptionUniversalLinksOnly: @YES}
+                           completionHandler:^(BOOL success) {
+        if (!success) { [weakSelf presentWebViewControllerForURL:URL]; }
+    }];
 }
 
 - (void)presentWebViewControllerForURL:(NSURL *)URL
@@ -501,44 +521,29 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
     [self presentActionViewControllerWithTitle:URL.absoluteString actions:actions];
 }
 
-- (void)presentSocialMediaAccountSheetWithHost:(NSString *)host
-                                    userHandle:(NSString *)handle
-                                    appSchemes:(NSDictionary<NSString *, NSString *> *)schemes
+- (void)presentSocialMediaAccountSheetWithAppName:(NSString *)appName profileURL:(NSURL *)profileURL
 {
     NSBundle *resourceBundle = [TOWebContentViewController resourceBundle];
-    NSString *URLString = [NSString stringWithFormat:@"https://%@/%@", host, handle];
+
+    // Generate the 'Open In' string
+    NSString *openInTemplate = NSLocalizedStringFromTableInBundle(@"TOWebContentViewController.Share.OpenIn",
+                                                                  @"TOWebContentViewControllerLocalizable",
+                                                                  resourceBundle, @"");
+    NSString *openInTitle = [NSString stringWithFormat:openInTemplate, appName];
 
     NSMutableArray *actions = [NSMutableArray array];
-
-    // For each scheme, generate a title "Open In Scheme" and then set the URL to open that app
-    for (NSString *appName in schemes) {
-        // Generate the app specific URL link
-        NSString *actionURLString = [NSString stringWithFormat:schemes[appName], handle];
-        NSURL *actionURL = [NSURL URLWithString:actionURLString];
-
-        // Make sure we can open that URL
-        if ([UIApplication.sharedApplication canOpenURL:actionURL] == NO) { continue; }
-
-        // Generate the 'Open In' string
-        NSString *openInTemplate = NSLocalizedStringFromTableInBundle(@"TOWebContentViewController.Share.OpenIn",
-                                                                      @"TOWebContentViewControllerLocalizable",
-                                                                      resourceBundle, @"");
-        NSString *openInTitle = [NSString stringWithFormat:openInTemplate, appName];
-
-        // Configure the action with both
-        UIAlertAction *appLinkAction = [UIAlertAction actionWithTitle:openInTitle
-                                                                style:UIAlertActionStyleDefault
-                                                              handler:^(UIAlertAction *action) {
-            [self openExternalURL:actionURL];
-        }];
-        [actions addObject:appLinkAction];
-    }
+    UIAlertAction *appLinkAction = [UIAlertAction actionWithTitle:openInTitle
+                                                            style:UIAlertActionStyleDefault
+                                                          handler:^(UIAlertAction *action) {
+        [self openUniversalLinkURL:profileURL];
+    }];
+    [actions addObject:appLinkAction];
 
     // Add the "Open Web Page" and "Copy Link" actions
-    [actions addObjectsFromArray:[self alertActionsForWebPageWithURL:[NSURL URLWithString:URLString]]];
+    [actions addObjectsFromArray:[self alertActionsForWebPageWithURL:profileURL]];
 
     // Present the action sheet
-    [self presentActionViewControllerWithTitle:URLString actions:actions];
+    [self presentActionViewControllerWithTitle:profileURL.absoluteString actions:actions];
 }
 
 - (NSArray *)alertActionsForWebPageWithURL:(NSURL *)URL
