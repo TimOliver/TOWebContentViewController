@@ -143,4 +143,36 @@
     XCTAssertEqualObjects(cancel, @"Cancel");
 }
 
+#pragma mark - Template Parsing
+
+- (void)testUnclosedTemplateTagDoesNotThrow
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    NSString *input = @"<p>Type {{ to start a tag</p>";
+    NSString *html = nil;
+    XCTAssertNoThrow(html = [vc HTMLStringWithTemplateTagsForHTMLString:input]);
+    XCTAssertEqualObjects(html, input);
+}
+
+- (void)testUnclosedTemplateTagStillReplacesLaterTags
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    vc.templateTags = @{@"Name" : @"Tim"};
+    NSString *html = nil;
+    XCTAssertNoThrow(html = [vc HTMLStringWithTemplateTagsForHTMLString:@"function f() {{ return 1; } } {{Name}}"]);
+    XCTAssertEqualObjects(html, @"function f() {{ return 1; } } Tim");
+}
+
+- (void)testNilTemplateStringReturns
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    XCTestExpectation *expectation = [self expectationWithDescription:@"Template finished"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *html = [vc HTMLStringWithTemplateTagsForHTMLString:(NSString * _Nonnull)nil];
+        XCTAssertEqual(html.length, 0);
+        [expectation fulfill];
+    });
+    [self waitForExpectations:@[expectation] timeout:2.0];
+}
+
 @end

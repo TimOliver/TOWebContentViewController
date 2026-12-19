@@ -25,9 +25,9 @@
 #import <WebKit/WebKit.h>
 #import <SafariServices/SFSafariViewController.h>
 
-NSString * const kTOWebContentTemplateOpenTag = @"{{";
-NSString * const kTOWebContentTemplateCloseTag = @"}}";
-NSInteger const kTOWebContentMaximumTagLength = 36;
+static NSString * const kTOWebContentTemplateOpenTag = @"{{";
+static NSString * const kTOWebContentTemplateCloseTag = @"}}";
+static NSUInteger const kTOWebContentMaximumTagLength = 36; // Including the braces
 
 @interface TOWebContentViewController () <WKNavigationDelegate,
                                             UIGestureRecognizerDelegate,
@@ -197,6 +197,8 @@ NSInteger const kTOWebContentMaximumTagLength = 36;
 
 - (NSString *)HTMLStringWithTemplateTagsForHTMLString:(NSString *)htmlString
 {
+    if (htmlString.length == 0) { return @""; }
+
     // Create a dictionary of default template values
     [self createTemplateDictionary];
 
@@ -206,42 +208,45 @@ NSInteger const kTOWebContentMaximumTagLength = 36;
 
     NSRange searchRange = NSMakeRange(0, 0);
     NSString *string = htmlString;
+    const NSUInteger openTagLength = kTOWebContentTemplateOpenTag.length;
+    const NSUInteger closeTagLength = kTOWebContentTemplateCloseTag.length;
 
     while (YES) {
         // Sanity check the range of the search because it will trigger an exception out of bounds
         searchRange.length = string.length - searchRange.location;
 
-        //Search for '{{'
-        NSRange tagRange = [string rangeOfString:kTOWebContentTemplateOpenTag
-                                         options:NSLiteralSearch
-                                           range:searchRange];
-        if (tagRange.location == NSNotFound) { break; } // If not found, break out of the loop
+        // Search for '{{'
+        NSRange openRange = [string rangeOfString:kTOWebContentTemplateOpenTag
+                                          options:NSLiteralSearch
+                                            range:searchRange];
+        if (openRange.location == NSNotFound) { break; } // If not found, break out of the loop
 
-        NSInteger startIndex = tagRange.location;
+        const NSUInteger startIndex = openRange.location;
+        const NSUInteger nameIndex = startIndex + openTagLength;
 
         // Search for the ending '}}'
-        tagRange.length = MIN(kTOWebContentMaximumTagLength, string.length - tagRange.location);
-        tagRange = [string rangeOfString:kTOWebContentTemplateCloseTag
-                                 options:NSLiteralSearch range:tagRange];
-        if (tagRange.location == NSNotFound) {
-            @throw [NSException exceptionWithName:@"InconsistencyException"
-                                           reason:@"Closing }} tag not found. Tags must be <= 32 characters"
-                                         userInfo:nil];
+        NSRange closeSearchRange = NSMakeRange(nameIndex, MIN(kTOWebContentMaximumTagLength - openTagLength,
+                                                              string.length - nameIndex));
+        NSRange closeRange = [string rangeOfString:kTOWebContentTemplateCloseTag
+                                           options:NSLiteralSearch
+                                             range:closeSearchRange];
+
+        // Extract the key name, and see if it's a tag we support
+        NSString *tagValue = nil;
+        if (closeRange.location != NSNotFound) {
+            NSString *tagName = [string substringWithRange:NSMakeRange(nameIndex, closeRange.location - nameIndex)];
+            tagValue = templateTags[tagName];
         }
 
-        // Extract the key name
-        NSRange tagNameRange = NSMakeRange(startIndex+2, tagRange.location - (startIndex+2));
-        NSString *tagName = [string substringWithRange:tagNameRange];
-
-        // See if it's a tag we support
-        NSString *tagValue = templateTags[tagName];
+        // If it isn't (eg, it's a literal '{{' in a script), leave it untouched, and keep
+        // searching from just after the '{{' so any tags following it are still found.
         if (tagValue == nil) {
-            searchRange.location = tagRange.location + 2;
+            searchRange.location = nameIndex;
             continue;
         }
 
         // If it is, perform a replacement
-        NSRange replaceRange = NSMakeRange(startIndex, (tagRange.location + 2) - startIndex);
+        NSRange replaceRange = NSMakeRange(startIndex, (closeRange.location + closeTagLength) - startIndex);
         string = [string stringByReplacingCharactersInRange:replaceRange withString:tagValue];
 
         // Increment the search range for next iteration
