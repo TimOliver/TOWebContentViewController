@@ -17,6 +17,54 @@
 - (void)setBackgroundColorForHTMLString:(NSString *)html;
 @end
 
+// Navigation actions and web views can't be configured directly, so fake the parts the controller reads.
+@interface TOTestNavigationAction : WKNavigationAction
+@property (nonatomic, strong) NSURLRequest *testRequest;
+@property (nonatomic, assign) WKNavigationType testNavigationType;
+@end
+
+@implementation TOTestNavigationAction
+- (NSURLRequest *)request { return self.testRequest; }
+- (WKNavigationType)navigationType { return self.testNavigationType; }
+@end
+
+@interface TOTestWebView : WKWebView
+@property (nonatomic, strong) NSURL *testURL;
+@end
+
+@implementation TOTestWebView
+- (NSURL *)URL { return self.testURL; }
+@end
+
+// A delegate that claims to handle every link it is given.
+@interface TOTestDelegate : NSObject <TOWebContentViewControllerDelegate>
+@property (nonatomic, strong) NSMutableArray<NSURL *> *URLs;
+@end
+
+@implementation TOTestDelegate
+- (BOOL)webContentViewController:(TOWebContentViewController *)webContentViewController
+             performActionForURL:(NSURL *)URL
+                   tappedAtPoint:(CGPoint)tapPoint
+{
+    if (!self.URLs) { self.URLs = [NSMutableArray array]; }
+    [self.URLs addObject:URL];
+    return YES;
+}
+@end
+
+// Records URLs handed off to other apps, since there is no UIApplication in a package test bundle.
+@interface TOTestWebContentViewController : TOWebContentViewController
+@property (nonatomic, strong) NSMutableArray<NSURL *> *openedURLs;
+@end
+
+@implementation TOTestWebContentViewController
+- (void)openExternalURL:(NSURL *)URL
+{
+    if (!self.openedURLs) { self.openedURLs = [NSMutableArray array]; }
+    [self.openedURLs addObject:URL];
+}
+@end
+
 @interface TOWebContentViewControllerTests : XCTestCase
 @end
 
@@ -296,6 +344,75 @@
     XCTAssertEqual(vc.webView, webView);
     XCTAssertEqual(webView.superview, vc.view);
     XCTAssertTrue(CGRectEqualToRect(webView.frame, vc.view.bounds));
+}
+
+#pragma mark - Link Handling
+
+- (WKNavigationActionPolicy)policyForURL:(NSURL *)URL
+                                  inPage:(NSURL *)pageURL
+                              controller:(TOWebContentViewController *)vc
+{
+    TOTestWebView *webView = [[TOTestWebView alloc] initWithFrame:CGRectZero];
+    webView.testURL = pageURL;
+    TOTestNavigationAction *action = [[TOTestNavigationAction alloc] init];
+    action.testRequest = [NSURLRequest requestWithURL:URL];
+    action.testNavigationType = WKNavigationTypeLinkActivated;
+
+    __block WKNavigationActionPolicy result = -1;
+    [(id<WKNavigationDelegate>)vc webView:webView decidePolicyForNavigationAction:action
+                          decisionHandler:^(WKNavigationActionPolicy policy) { result = policy; }];
+    return result;
+}
+
+- (void)testSamePageAnchorLinksAreAllowed
+{
+    NSURL *page = [NSURL fileURLWithPath:@"/tmp/HTML/" isDirectory:YES];
+    TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:page];
+    NSURL *anchor = [NSURL URLWithString:@"#licenses" relativeToURL:page].absoluteURL;
+    XCTAssertEqual([self policyForURL:anchor inPage:page controller:vc], WKNavigationActionPolicyAllow);
+
+    // Also when the page itself was scrolled to an anchor already
+    NSURL *otherAnchor = [NSURL URLWithString:@"#credits" relativeToURL:page].absoluteURL;
+    XCTAssertEqual([self policyForURL:otherAnchor inPage:anchor controller:vc], WKNavigationActionPolicyAllow);
+    XCTAssertEqual(vc.openedURLs.count, 0);
+}
+
+- (void)testDelegateCanStillInterceptAnchorLinks
+{
+    NSURL *page = [NSURL fileURLWithPath:@"/tmp/HTML/" isDirectory:YES];
+    TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:page];
+    TOTestDelegate *delegate = [[TOTestDelegate alloc] init];
+    vc.delegate = delegate;
+    NSURL *anchor = [NSURL URLWithString:@"#licenses" relativeToURL:page].absoluteURL;
+    XCTAssertEqual([self policyForURL:anchor inPage:page controller:vc], WKNavigationActionPolicyCancel);
+    XCTAssertEqualObjects(delegate.URLs, @[anchor]);
+}
+
+- (void)testLinksToOtherPagesAreStillCancelled
+{
+    NSURL *page = [NSURL fileURLWithPath:@"/tmp/HTML/" isDirectory:YES];
+    TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:page];
+    NSURL *otherPage = [NSURL URLWithString:@"other.html#top" relativeToURL:page].absoluteURL;
+    XCTAssertEqual([self policyForURL:otherPage inPage:page controller:vc], WKNavigationActionPolicyCancel);
+    XCTAssertEqual(vc.openedURLs.count, 0);
+}
+
+- (void)testMailAndPhoneLinksAreOpened
+{
+    TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    NSURL *page = [NSURL URLWithString:@"about:blank"];
+    NSURL *mail = [NSURL URLWithString:@"mailto:privacy@example.com"];
+    NSURL *phone = [NSURL URLWithString:@"tel:+61000000000"];
+    XCTAssertEqual([self policyForURL:mail inPage:page controller:vc], WKNavigationActionPolicyCancel);
+    XCTAssertEqual([self policyForURL:phone inPage:page controller:vc], WKNavigationActionPolicyCancel);
+    XCTAssertEqualObjects(vc.openedURLs, (@[mail, phone]));
+}
+
+- (void)testUnknownSchemesAreNotOpened
+{
+    TOTestWebContentViewController *vc = [[TOTestWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    [self policyForURL:[NSURL URLWithString:@"license://"] inPage:[NSURL URLWithString:@"about:blank"] controller:vc];
+    XCTAssertEqual(vc.openedURLs.count, 0);
 }
 
 @end

@@ -388,8 +388,22 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
         return;
     }
 
-    // Perform any possible actions on the navigation action
-    [self performActionForNavigationAction:navigationAction];
+    NSURL *URL = navigationAction.request.URL;
+
+    // If the delegate was set, see if it wants to handle this particular URL
+    if ([self delegateDidHandleURL:URL]) {
+        decisionHandler(WKNavigationActionPolicyCancel);
+        return;
+    }
+
+    // Let links to anchors on the current page scroll to them as normal
+    if ([self isURL:URL anchorOnPageWithURL:webView.URL]) {
+        decisionHandler(WKNavigationActionPolicyAllow);
+        return;
+    }
+
+    // Perform any possible default actions for the URL
+    [self performDefaultActionForURL:URL];
 
     // Always deny the web view progressing away from its initial page
     // (Other web links should be presented in a proper web view controller)
@@ -411,17 +425,37 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
 }
 
 #pragma mark - URL Handling -
-- (void)performActionForNavigationAction:(WKNavigationAction *)navigationAction
+- (BOOL)delegateDidHandleURL:(NSURL *)URL
 {
-    NSURL *URL = navigationAction.request.URL;
-    if (URL == nil) { return; }
-
-    // If the delegate was set, see if it wants to handle this particular URL
-    if (self.delegate && [self.delegate respondsToSelector:@selector(webContentViewController:performActionForURL:tappedAtPoint:)]) {
-        if ([self.delegate webContentViewController:self performActionForURL:URL tappedAtPoint:self.lastTappedPoint]) {
-            return;
-        }
+    if (URL == nil) { return NO; }
+    if (![self.delegate respondsToSelector:@selector(webContentViewController:performActionForURL:tappedAtPoint:)]) {
+        return NO;
     }
+    return [self.delegate webContentViewController:self performActionForURL:URL tappedAtPoint:self.lastTappedPoint];
+}
+
+- (BOOL)isURL:(NSURL *)URL anchorOnPageWithURL:(nullable NSURL *)pageURL
+{
+    // (Compared as strings, since NSURL doesn't consistently parse fragments in URLs like "about:blank#top")
+    NSString *linkString = URL.absoluteString;
+    NSRange fragmentRange = [linkString rangeOfString:@"#"];
+    if (fragmentRange.location == NSNotFound || pageURL == nil) { return NO; }
+
+    // Compare both URLs without their fragments
+    NSString *pageString = pageURL.absoluteString;
+    NSRange pageFragmentRange = [pageString rangeOfString:@"#"];
+    if (pageFragmentRange.location != NSNotFound) { pageString = [pageString substringToIndex:pageFragmentRange.location]; }
+    return [[linkString substringToIndex:fragmentRange.location] isEqualToString:pageString];
+}
+
+- (void)openExternalURL:(NSURL *)URL
+{
+    [UIApplication.sharedApplication openURL:URL options:@{} completionHandler:nil];
+}
+
+- (void)performDefaultActionForURL:(NSURL *)URL
+{
+    if (URL == nil) { return; }
 
     // Depend on the scheme, perform a variety of default actions
     NSString *scheme = URL.scheme.lowercaseString;
@@ -429,6 +463,10 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
     // Show an SFSafariViewController for web pages
     if ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) {
         [self presentWebSiteSheetWithURL:URL];
+    }
+    // Hand email, phone and message links to the system
+    else if ([@[@"mailto", @"tel", @"sms"] containsObject:scheme]) {
+        [self openExternalURL:URL];
     }
     else if ([scheme isEqualToString:@"twitter"]) {
         NSDictionary *twitterSchemes = @{ @"Tweetbot": @"tweetbot:///user_profile/%@",
@@ -492,7 +530,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
         UIAlertAction *appLinkAction = [UIAlertAction actionWithTitle:openInTitle
                                                                 style:UIAlertActionStyleDefault
                                                               handler:^(UIAlertAction *action) {
-            [UIApplication.sharedApplication openURL:actionURL options:@{} completionHandler:nil];
+            [self openExternalURL:actionURL];
         }];
         [actions addObject:appLinkAction];
     }
