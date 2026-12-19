@@ -1,13 +1,11 @@
 # TOWebContentViewController
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/TimOliver/TOWebContentViewController/master/screenshot.jpg" width="500" style="margin:0 auto" />
+<img src="https://raw.githubusercontent.com/TimOliver/TOWebContentViewController/main/screenshot.jpg" width="500" style="margin:0 auto" />
 </p>
 
 [![CI](https://github.com/TimOliver/TOWebContentViewController/workflows/CI/badge.svg)](https://github.com/TimOliver/TOWebContentViewController/actions?query=workflow%3ACI)
-[![Version](https://img.shields.io/cocoapods/v/TOWebContentViewController.svg?style=flat)](http://cocoadocs.org/docsets/TOCropViewController)
-[![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/TimOliver/TOWebContentViewController/master/LICENSE)
-[![Platform](https://img.shields.io/cocoapods/p/TONavigationBar.svg?style=flat)](http://cocoadocs.org/docsets/TOWebContentViewController)
+[![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/TimOliver/TOWebContentViewController/main/LICENSE)
 [![PayPal](https://img.shields.io/badge/paypal-donate-blue.svg)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=M4RKULAVKV7K8)
 
 `TOWebContentViewController` is a class built to allow fast presentation of HTML, either from a local file or online. 
@@ -21,26 +19,38 @@ The view controller also features several extra niceties, such as being able to 
 * Uses `WKWebView` to display HTML content and images, either from disk, or from a website.
 * Intentionally disallows 'back' or 'forward' navigation in favour of treating the content like a component of the app.
 * Tapping links is captured, and can be handled dynamically, or automatically by the view controller.
+* Links to anchors on the same page scroll as normal, and email, phone and message links are opened by the system.
 * For local HTML content, allows the injection of dynamic information from the app (eg, app version, current year etc)
 * If present in the HTML, can extract the background color of the HTML content, and set the view controller view background to match while loading.
 
 ## System Requirements
-iOS 9.0 and above.
+iOS 15.0 and above.
 
 ## Installation
 
-**As a CocoaPods Dependency**
+### Swift Package Manager
+In Xcode, choose **File > Add Package Dependencies…** and enter:
 
-Add the following to your Podfile:
 ```
-pod 'TOWebContentViewController
+https://github.com/TimOliver/TOWebContentViewController.git
 ```
 
-**Manual Installation**
+Or add it to your `Package.swift`:
 
-Copy the folder `TOWebContentViewController` to your Xcode project.
+```swift
+dependencies: [
+    .package(url: "https://github.com/TimOliver/TOWebContentViewController.git", branch: "main")
+]
+```
 
-`TOWebContentViewController` is an Objective-C project, but it has been written to work properly in Swift as well. If you are using it in a Swift project, don't forget to include it in your Objective-C bridging header.
+(Or use `from:` with the latest release.)
+
+Then import it with `import TOWebContentViewController` in Swift, or `@import TOWebContentViewController;` in Objective-C.
+
+### Manually
+Copy the `TOWebContentViewController` folder (including its `Resources` folder of localizations) into your Xcode project.
+
+`TOWebContentViewController` is an Objective-C project, but it has been written to work properly in Swift as well. If you are using it this way in a Swift project, don't forget to include it in your Objective-C bridging header.
 
 ## Examples
 
@@ -58,7 +68,7 @@ let fileURL = baseURL.appendingPathComponent("about.html")
 let webContentController = WebContentViewController(fileURL: fileURL, baseURL: baseURL)
 
 // Present the view controller however way you need.
-navigationController.push(webContentViewController, animated: true)
+navigationController.pushViewController(webContentController, animated: true)
 ```
 
 
@@ -95,7 +105,9 @@ To automatically set the color, place a tag named `data-bgcolor=""` anywhere in 
 </html>
 ```
 
-Please note that you must use a 6 character hex code in order for this to work.
+Please note that you must use a 6 character hex code in order for this to work. Any other value is ignored.
+
+If you would like the background to follow the system appearance instead, set `defaultBackgroundColor` to a dynamic color such as `UIColor.systemBackground`. (The HTML content itself will need its own dark mode styles, for example via the `prefers-color-scheme` media query.)
 
 ## Credits
 `TOWebContentViewController` was originally created by [Tim Oliver](http://twitter.com/TimOliverAU) as a component for [iComics](http://icomics.co), a comic reader app for iOS.
