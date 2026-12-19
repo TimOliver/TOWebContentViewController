@@ -456,7 +456,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
                                     userHandle:(NSString *)handle
                                     appSchemes:(NSDictionary<NSString *, NSString *> *)schemes
 {
-    NSBundle *resourceBundle = self.resourceBundle;
+    NSBundle *resourceBundle = [TOWebContentViewController resourceBundle];
     NSString *URLString = [NSString stringWithFormat:@"https://%@/%@", host, handle];
 
     NSMutableArray *actions = [NSMutableArray array];
@@ -503,7 +503,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
 
 - (NSArray *)alertActionsForWebPageWithURL:(NSURL *)URL
 {
-    NSBundle *resourceBundle = self.resourceBundle;
+    NSBundle *resourceBundle = [TOWebContentViewController resourceBundle];
     NSMutableArray *actions = [NSMutableArray array];
 
     // Show the 'Open in Web' button
@@ -533,7 +533,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
 
 - (void)presentActionViewControllerWithTitle:(NSString *)title actions:(NSArray<UIAlertAction *> *)actions
 {
-    NSBundle *resourceBundle = self.resourceBundle;
+    NSBundle *resourceBundle = [TOWebContentViewController resourceBundle];
 
     CGPoint tapPoint = self.lastTappedPoint;
     CGRect tapRect = (CGRect){tapPoint, {1,1}};
@@ -606,20 +606,14 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
 }
 
-- (NSBundle *)resourceBundle
++ (NSBundle *)resourceBundle
 {
-    NSBundle *resourceBundle = nil;
-
-    NSBundle *classBundle = [NSBundle bundleForClass:self.class];
-    NSURL *resourceBundleURL = [classBundle URLForResource:@"TOWebContentViewControllerBundle" withExtension:@"bundle"];
-    if (resourceBundleURL) {
-        resourceBundle = [[NSBundle alloc] initWithURL:resourceBundleURL];
-    }
-    else {
-        resourceBundle = classBundle;
-    }
-
-    return resourceBundle;
+#if SWIFT_PACKAGE
+    return SWIFTPM_MODULE_BUNDLE;
+#else
+    // When the source is compiled directly into an app or framework, the localizations live alongside this class.
+    return [NSBundle bundleForClass:[TOWebContentViewController class]];
+#endif
 }
 
 @end

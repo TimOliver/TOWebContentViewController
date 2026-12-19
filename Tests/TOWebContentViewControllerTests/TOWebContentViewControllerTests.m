@@ -1,0 +1,146 @@
+//
+//  TOWebContentViewControllerTests.m
+//
+//  Copyright 2018-2026 Timothy Oliver. All rights reserved.
+//
+
+#import <XCTest/XCTest.h>
+#import <WebKit/WebKit.h>
+@import TOWebContentViewController;
+
+// Expose some internals so they can be verified without rendering a page.
+@interface TOWebContentViewController (Testing)
+@property (nonatomic, strong) UIView *loadingBackgroundView;
+@property (nonatomic, strong) UIActivityIndicatorView *activityIndicator;
++ (NSBundle *)resourceBundle;
+- (NSString *)HTMLStringWithTemplateTagsForHTMLString:(NSString *)htmlString;
+- (void)setBackgroundColorForHTMLString:(NSString *)html;
+@end
+
+@interface TOWebContentViewControllerTests : XCTestCase
+@end
+
+@implementation TOWebContentViewControllerTests
+
+#pragma mark - Helpers
+
+- (CGFloat)whiteValueOfColor:(UIColor *)color
+{
+    CGFloat white = -1.0f;
+    [color getWhite:&white alpha:NULL];
+    return white;
+}
+
+#pragma mark - Creation
+
+- (void)testViewControllerCreation
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"<html></html>" baseURL:nil];
+    XCTAssertNotNil(vc.view);
+    XCTAssertNotNil(vc.webView);
+    XCTAssertEqual(vc.webView.superview, vc.view);
+}
+
+- (void)testInitialisersStoreURLs
+{
+    NSURL *baseURL = [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
+    NSURL *fileURL = [baseURL URLByAppendingPathComponent:@"index.html"];
+    TOWebContentViewController *local = [[TOWebContentViewController alloc] initWithFileURL:fileURL baseURL:baseURL];
+    XCTAssertEqualObjects(local.URL, fileURL);
+    XCTAssertEqualObjects(local.baseURL, baseURL);
+
+    NSURL *remoteURL = [NSURL URLWithString:@"https://tim.dev"];
+    TOWebContentViewController *remote = [[TOWebContentViewController alloc] initWithURL:remoteURL];
+    XCTAssertEqualObjects(remote.URL, remoteURL);
+}
+
+#pragma mark - Templates
+
+- (void)testTagDetection
+{
+    NSString *testHTML = @"<html><body>{{Greeting}}{{Greeting}}</body</html>";
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:testHTML baseURL:nil];
+    vc.templateTags = @{@"Greeting" : @"Hello World!"};
+    NSString *html = [vc HTMLStringWithTemplateTagsForHTMLString:testHTML];
+    XCTAssertEqualObjects(html, @"<html><body>Hello World!Hello World!</body</html>");
+}
+
+- (void)testUnknownTagsAreLeftAlone
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    vc.templateTags = @{@"Known" : @"Yes"};
+    NSString *html = [vc HTMLStringWithTemplateTagsForHTMLString:@"{{Unknown}} {{Known}}"];
+    XCTAssertEqualObjects(html, @"{{Unknown}} Yes");
+}
+
+- (void)testReplacedValuesAreNotExpandedAgain
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    vc.templateTags = @{@"A" : @"{{B}}", @"B" : @"Nope"};
+    XCTAssertEqualObjects([vc HTMLStringWithTemplateTagsForHTMLString:@"<p>{{A}}</p>"], @"<p>{{B}}</p>");
+}
+
+- (void)testCustomTagsOverrideDefaultTags
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    vc.templateTags = @{@"AppName" : @"iComics"};
+    XCTAssertEqualObjects([vc HTMLStringWithTemplateTagsForHTMLString:@"{{AppName}}"], @"iComics");
+}
+
+- (void)testDefaultCurrentYearTag
+{
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:@"" baseURL:nil];
+    NSCalendar *gregorian = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    NSString *year = [NSString stringWithFormat:@"%ld", (long)[gregorian component:NSCalendarUnitYear fromDate:[NSDate date]]];
+    XCTAssertEqualObjects([vc HTMLStringWithTemplateTagsForHTMLString:@"{{AppCurrentYear}}"], year);
+}
+
+#pragma mark - Background Color
+
+- (void)testBackgroundColorDetection
+{
+    NSString *testHTML = @"<html><body data-bgcolor=\"#000000\"></body</html>";
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:testHTML baseURL:nil];
+    [vc loadViewIfNeeded];
+    [vc setBackgroundColorForHTMLString:testHTML];
+    XCTAssertEqualWithAccuracy([self whiteValueOfColor:vc.view.backgroundColor], 0.0f, FLT_EPSILON);
+    XCTAssertEqualObjects(vc.loadingBackgroundView.backgroundColor, vc.view.backgroundColor);
+}
+
+- (void)testExplicitBackgroundColorWinsOverHTML
+{
+    NSString *testHTML = @"<body data-bgcolor=\"#000000\"></body>";
+    TOWebContentViewController *vc = [[TOWebContentViewController alloc] initWithHTMLString:testHTML baseURL:nil];
+    vc.defaultBackgroundColor = [UIColor redColor];
+    [vc loadViewIfNeeded];
+    [vc setBackgroundColorForHTMLString:testHTML];
+    XCTAssertEqualObjects(vc.view.backgroundColor, [UIColor redColor]);
+}
+
+#pragma mark - Localization
+
+- (void)testLocalizationsAreBundled
+{
+    NSBundle *bundle = [TOWebContentViewController resourceBundle];
+    XCTAssertNotNil(bundle);
+
+    NSString *path = [bundle pathForResource:@"TOWebContentViewControllerLocalizable" ofType:@"strings"
+                                 inDirectory:nil forLocalization:@"de"];
+    XCTAssertNotNil(path);
+    NSDictionary *strings = [NSDictionary dictionaryWithContentsOfFile:path];
+    XCTAssertEqualObjects(strings[@"TOWebContentViewController.Share.Cancel"], @"Abbrechen");
+
+    path = [bundle pathForResource:@"TOWebContentViewControllerLocalizable" ofType:@"strings"
+                       inDirectory:nil forLocalization:@"ja"];
+    XCTAssertNotNil(path);
+}
+
+- (void)testDefaultStringsResolve
+{
+    NSBundle *bundle = [TOWebContentViewController resourceBundle];
+    NSString *cancel = NSLocalizedStringFromTableInBundle(@"TOWebContentViewController.Share.Cancel",
+                                                          @"TOWebContentViewControllerLocalizable", bundle, @"");
+    XCTAssertEqualObjects(cancel, @"Cancel");
+}
+
+@end

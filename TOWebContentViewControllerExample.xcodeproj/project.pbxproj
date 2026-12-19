@@ -413,6 +413,7 @@
 				22D66439217F7935000DA172 /* nl */,
 			);
 			name = TOWebContentViewControllerLocalizable.strings;
+			path = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
