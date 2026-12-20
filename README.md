@@ -39,11 +39,9 @@ Or add it to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/TimOliver/TOWebContentViewController.git", branch: "main")
+    .package(url: "https://github.com/TimOliver/TOWebContentViewController.git", from: "2.0.0")
 ]
 ```
-
-(Or use `from:` with the latest release.)
 
 Then import it with `import TOWebContentViewController` in Swift, or `@import TOWebContentViewController;` in Objective-C.
 
